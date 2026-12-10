@@ -1,12 +1,17 @@
 name: Manter Supabase ativo
 
-# Faz uma consulta leve ao banco a cada 3 dias para evitar que o projeto
-# gratuito do Supabase seja pausado automaticamente por inatividade (7 dias
-# sem requisições). Também pode ser disparado manualmente pela aba "Actions".
+# Faz uma consulta leve ao banco todo dia, para evitar que o projeto gratuito
+# do Supabase seja pausado automaticamente por inatividade (7 dias sem
+# requisições). Além disso, registra um commit leve periodicamente para que
+# o PRÓPRIO GitHub não desative este workflow agendado por "60 dias sem
+# atividade no repositório" — problema que já aconteceu antes.
 on:
   schedule:
-        - cron: '17 3 * * *'   # todo dia, às 03:17 UTC (fora da hora cheia, evita atraso do GitHub)
+    - cron: '17 3 * * *'   # todo dia, às 03:17 UTC (fora da hora cheia, evita atraso do GitHub)
   workflow_dispatch: {}
+
+permissions:
+  contents: write   # necessário para o passo de commit automático abaixo
 
 jobs:
   ping-supabase:
@@ -21,3 +26,16 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+
+      - name: Checkout do repositório
+        uses: actions/checkout@v4
+
+      - name: Registra commit leve (evita desativação automática do workflow após 60 dias sem atividade)
+        run: |
+          mkdir -p .github/keepalive
+          date -u +"Última verificação automática: %Y-%m-%d %H:%M UTC" > .github/keepalive/ultimo-ping.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add .github/keepalive/ultimo-ping.txt
+          git diff --staged --quiet || git commit -m "chore: ping automático de manutenção [skip ci]"
+          git push
